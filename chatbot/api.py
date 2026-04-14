@@ -20,8 +20,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
 
 # Import mappings and specialist tools from root
 import asset_mapping as am
-from tools_industrial import analyze_coldroom, analyze_tank
-
+from tools_industrial import analyze_smoke_incident
 # Environment Setup
 load_dotenv()
 os.environ['TF_ENABLE_ONEDNN_OPTS'] = '1'
@@ -31,11 +30,7 @@ backend_path = os.path.join(project_root, 'backend')
 if backend_path not in sys.path:
     sys.path.append(backend_path)
 
-# Import from backend for ML logic
-try:
-    from app import slugify
-except ImportError as e:
-    logging.error(f"Error importing from backend: {e}")
+
 
 # Global LLM Configuration
 llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0)
@@ -67,76 +62,122 @@ class AgentState(TypedDict):
     messages: Annotated[List[BaseMessage], "The chat history"]
     next_node: str
     tool_outputs: List[dict]
+    root_cause_analysis: str
+    recommendations: str
     final_response: str
 
 def supervisor_node(state: AgentState):
     """The Root Supervisor that routes to experts."""
     last_message = state['messages'][-1].content
     
+    # 1. Deterministic Guardrail Override: 
+    # If the query contains any known room name, FORCE routing to smoke_expert instantly!
+    query_lower = last_message.lower()
+    for room_name in am.FLAT_MAPPINGS.values():
+        if room_name.lower() in query_lower:
+            logger.info(f"Guardrail trigger: '{room_name}' detected. Routing to incident expert.")
+            return {"next_node": 'smoke_expert'}
+    
     prompt = f"""
-    You are 'The Foreman', an Industrial Multi-Agent Supervisor.
+    You are 'The Foreman', an Incident Manager Supervisor.
     User Query: {last_message}
     
     Identify the user's intent:
-    - If they ask about coldrooms (e.g., 'Check coldroom 1'), set next_node to 'coldroom_expert'.
-    - If they ask about tanks/refinery (e.g., 'Status of Tank 1'), set next_node to 'tank_expert'.
+    - If they ask about smoke alarms, sensors, fire, or specific rooms (e.g., 'Check canteen smoke', 'Any smoke alarms going off?'), set next_node to 'smoke_expert'.
     - If user asks about anything about previous query, then analyze that query and provide the response.
     - If it's a general greeting, set next_node to 'FINISH'.
     
-    Return ONLY the node name: 'coldroom_expert', 'tank_expert', or 'FINISH'.
+    Return ONLY the node name: 'smoke_expert', or 'FINISH'.
     """
     
     response = llm.invoke(prompt).content.strip().lower()
     
-    if 'coldroom' in response:
-        next_node = 'coldroom_expert'
-    elif 'tank' in response:
-        next_node = 'tank_expert'
+    if 'smoke' in response:
+        next_node = 'smoke_expert'
     else:
         next_node = 'FINISH'
         
     return {"next_node": next_node}
 
-def coldroom_expert_node(state: AgentState):
-    """Expert node for ColdRoom diagnostics."""
+def smoke_expert_node(state: AgentState):
+    """Expert node for Smoke Alarm diagnostics."""
     query = state['messages'][-1].content
-    # Find all coldrooms mentioned (handles "cold room 1", "coldroom 1", "coldroom")
-    matches = re.findall(r'cold\s*room\s*(\d*)', query.lower())
+    
+    # Improved room extraction: Check for exact match or contains
+    rooms_to_check = []
+    query_clean = re.sub(r'[^a-zA-Z0-9 ]', '', query.lower())
+    
+    for _, name in am.FLAT_MAPPINGS.items():
+        # Check if the room name is inside the query (even if misspelled slightly, e.g. "kichen" starts with "kitc")
+        # Or simple flexible matching
+        target = name.lower()
+        if target in query_clean or any(word in query_clean for word in target.split() if len(word) > 3):
+            rooms_to_check.append(name)
+            
+    # Fallback to Canteen ONLY if definitely no room found but intent was smoke
+    if not rooms_to_check:
+        rooms_to_check.append("Canteen")
     
     outputs = []
-    for num in matches:
-        # Default to "2" if no number is given, but "cold room" was mentioned
-        num = num.strip() if num.strip() else "2"
-        asset_name = f"coldroom{num}"
-        logger.info(f"Triggering Pipeline for {asset_name}...")
-        report = analyze_coldroom(asset_name)
-        outputs.append(report)
+    for room in rooms_to_check:
+        logger.info(f"Triggering Smoke Pipeline for {room}...")
+        report = analyze_smoke_incident(room)
+        if isinstance(report, list):
+            outputs.extend(report)
+        else:
+            outputs.append(report)
         
-    return {"tool_outputs": outputs, "next_node": "FINISH"}
+    return {"tool_outputs": outputs, "next_node": "root_cause"}
 
-def tank_expert_node(state: AgentState):
-    """Expert node for Refinery Tank diagnostics."""
-    query = state['messages'][-1].content
-    # Find all tanks/refinery mentioned (handles "tank 1", "refinery 1", etc.)
-    matches = re.findall(r'(?:tank|physical|refinery)\s*(\d*)', query.lower())
+def root_cause_node(state: AgentState):
+    """Reasoning node to identify patterns and root causes."""
+    outputs = state.get("tool_outputs", [])
+    if not outputs or any("Error" in str(o) for o in outputs):
+        return {"root_cause_analysis": "Diagnostic data unavailable for root cause analysis."}
+
+    diagnostic_prompt = f"""
+    You are 'The Investigator', an Industrial Root Cause Analyst.
+    Review these sensor reports: {outputs}
+
+    Identify possible industrial root causes for any Warnings or Critical alerts.
+    Look for patterns:
+    - High Temp + Low Humi = Combustion/Fire risk.
+    - Status 'remove' = Tampering or Hardware Detachment.
+    - Low Voltage = Battery depletion or wiring corrosion.
+    - High MSE without other flags = Environmental noise or sensor drift.
+
+    Return a concise, professional Root Cause Analysis bulleted summary.
+    """
+    analysis = llm.invoke(diagnostic_prompt).content
+    return {"root_cause_analysis": analysis}
+
+def recommend_node(state: AgentState):
+    """Advisory node to generate actionable industrial recommendations."""
+    outputs = state.get("tool_outputs", [])
+    root_cause = state.get("root_cause_analysis", "")
     
-    outputs = []
-    for num in matches:
-        # Default to "1" if no number is given
-        num = num.strip() if num.strip() else "1"
-        asset_name = f"tank{num}"
-        logger.info(f"Triggering Pipeline for {asset_name}...")
-        report = analyze_tank(asset_name)
-        outputs.append(report)
-        
-    return {"tool_outputs": outputs, "next_node": "FINISH"}
+    if not outputs or any("Error" in str(o) for o in outputs):
+        return {"recommendations": "Verify sensor connection and power supply."}
+
+    recommend_prompt = f"""
+    You are 'The Safety Advisor'.
+    Status: {outputs}
+    Inferred Cause: {root_cause}
+
+    Provide 3-4 actionable industrial recommendations. 
+    Categorize them as 'Immediate Action' or 'Preventative Maintenance'.
+    Be specific (e.g., 'Dispatch electrician', 'Inspect ventilation', 'Replace sensor003').
+    """
+    recs = llm.invoke(recommend_prompt).content
+    return {"recommendations": recs}
 
 # --- Graph Construction ---
 workflow = StateGraph(AgentState)
 
 workflow.add_node("supervisor", supervisor_node)
-workflow.add_node("coldroom_expert", coldroom_expert_node)
-workflow.add_node("tank_expert", tank_expert_node)
+workflow.add_node("smoke_expert", smoke_expert_node)
+workflow.add_node("root_cause", root_cause_node)
+workflow.add_node("recommend", recommend_node)
 
 workflow.set_entry_point("supervisor")
 
@@ -144,14 +185,14 @@ workflow.add_conditional_edges(
     "supervisor",
     lambda x: x["next_node"],
     {
-        "coldroom_expert": "coldroom_expert",
-        "tank_expert": "tank_expert",
+        "smoke_expert": "smoke_expert",
         "FINISH": END
     }
 )
 
-workflow.add_edge("coldroom_expert", END)
-workflow.add_edge("tank_expert", END)
+workflow.add_edge("smoke_expert", "root_cause")
+workflow.add_edge("root_cause", "recommend")
+workflow.add_edge("recommend", END)
 
 graph = workflow.compile()
 
@@ -166,6 +207,8 @@ async def chat_handler(request: ChatRequest):
             "messages": [HumanMessage(content=request.message)],
             "next_node": "",
             "tool_outputs": [],
+            "root_cause_analysis": "",
+            "recommendations": "",
             "final_response": ""
         }
         
@@ -181,24 +224,28 @@ async def chat_handler(request: ChatRequest):
             )
             show_tech = is_anomaly or any(x in request.message.lower() for x in ["anomaly reading", "mse", "threshold", "technical"])
             
+            root_cause = result.get("root_cause_analysis", "")
+            recommendations = result.get("recommendations", "")
+            
             summary_prompt = f"""
             You are 'The Foreman', an Industrial Multi-Agent Supervisor. 
-            The user's original query was: "{request.message}"
+            Original Query: "{request.message}"
             
-            Based on these industrial tool outputs: {tool_outputs}, provide a professional diagnostic response.
+            INDUSTRIAL DIAGNOSTICS:
+            - Tool Data: {tool_outputs}
+            - Root Cause Analysis (from Investigator): {root_cause}
+            - Safety Recommendations (from Advisor): {recommendations}
             
             DIAGNOSTIC RULES:
-            1. **DATA VISIBILITY**: Always include the sensor readings (Temperature, Level, etc.) in bullet points.
-            2. **ANOMALY EXPLANATION**: If an anomaly is detected, focus on explaining **WHEN** it was observed and **WHY** (based on the MSE and Threshold).
-            3. **TECHNICAL Bullets**: {'Include the MSE and Threshold values clearly in a "Technical Diagnostic" section.' if show_tech else 'Keep the report professional and hide technical MSE/Threshold values unless specifically requested.'}
-            4. Use status indicators: 🔴 **ANOMALY DETECTED** or 🟢 **OPERATIONAL**.
-            5. Use bold headers (### Diagnostic Summary, ### Technical Diagnostic, etc.).
-            6. Provide a 'Foreman's Recommendation' at the end.
-            7. Tone: Professional, Industrial, Objective.
+            1. **DATA VISIBILITY**: Include the sensor readings bullet points.
+            2. **STRUCTURE**: Use bold headers: ### Diagnostic Summary, ### Root Cause Analysis, ### Foreman's Recommendations.
+            3. **STATUS**: Use 🔴 **CRITICAL**, 🟡 **WARNING**, 🟢 **OPERATIONAL**, or ⚪ **NO DATA AVAILABLE**.
+            4. **TECHNICAL**: {'Include the MSE and Threshold clearly.' if show_tech else 'Hide technical MSE values.'}
+            5. Integrate the investigator's findings and the advisor's actions seamlessly.
             """
             final_response = llm.invoke(summary_prompt).content
         else:
-            final_response = "I am 'The Foreman'. I can help you monitor ColdRooms and Refinery Tanks. Which asset should I check for you?"
+            final_response = "I am 'The Foreman'. I can help you monitor Smoke Alarms. Which room should I check for you?"
             
         return {
             "reply": final_response,

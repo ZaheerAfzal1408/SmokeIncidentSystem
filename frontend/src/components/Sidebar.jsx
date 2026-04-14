@@ -39,17 +39,10 @@ const Sidebar = () => {
 
                 <div className="node-card">
                     <div className="nc-head">
-                        <span className="nc-name"><Thermometer size={14} /> Coldrooms</span>
-                        <span className="pill pill-active">10 Active</span>
+                        <span className="nc-name"><AlertTriangle size={14} /> Smoke Zones</span>
+                        <span className="pill pill-active">Active</span>
                     </div>
-                </div>
-
-                <div className="node-card">
-                    <div className="nc-head">
-                        <span className="nc-name"><Droplets size={14} /> Refinery</span>
-                        <span className="pill pill-active">12 Active</span>
-                    </div>
-                    <p className="nc-sub">Tanks T1–T13 &nbsp;·&nbsp; <span className="text-warn">T10 unavailable</span></p>
+                    <p className="nc-sub">Monitoring all facility rooms</p>
                 </div>
             </div>
         </aside>

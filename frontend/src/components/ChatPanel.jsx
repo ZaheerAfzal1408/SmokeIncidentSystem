@@ -137,8 +137,8 @@ const ChatPanel = () => {
                         <p className="guide-title">Operational Guide</p>
                         <p className="guide-desc">To analyze specific systems, use these naming conventions:</p>
                         <ul className="guide-list">
-                            <li><strong>Coldrooms:</strong> "coldroom 1" through "coldroom 9"</li>
-                            <li><strong>Refinery:</strong> "tank 1" to "tank 13", no tank 10</li>
+                            <li><strong>Any Zone:</strong> "Check canteen", "Auditors Room smoke", "Kitchen alarm"</li>
+                            <li><strong>General sweep:</strong> "Are there any alarms going off?"</li>
                         </ul>
                     </div>
                 </div>

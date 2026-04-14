@@ -1,33 +1,38 @@
-# The Foreman: Hierarchical Multi-Agent Industrial Monitoring System
+# Smoke Incident System: Autonomous Multi-Agent Industrial Monitoring
 
-**The Foreman** is a high-fidelity industrial anomaly detection platform designed for refinery tanks and coldroom management. It utilizes a hierarchical multi-agent architecture to bridge the gap between raw sensor data and human-readable industrial diagnostics.
+![Industrial Monitoring Status](https://img.shields.io/badge/Status-Operational-success)
+![AI Engine](https://img.shields.io/badge/Engine-LSTM%20Autoencoder-blue)
+![Architecture](https://img.shields.io/badge/Architecture-Multi--Agent-orange)
+
+The **Smoke Incident System** is a high-fidelity industrial safety platform designed for autonomous smoke alarm monitoring and anomaly detection. It transitions standard IoT sensor telemetry into actionable, human-readable diagnostics through a sophisticated hierarchy of deep learning models and reasoning agents.
 
 ---
 
 ## 🚀 Key Features
 
-*   **Autonomous Oversight**: A background pipeline that fetches data, trains models, and predicts anomalies every 3 hours.
-*   **Deep-Learning Engine**: Uses **LSTM Autoencoders** to detect subtle behavioral shifts (not just simple spikes).
-*   **Hierarchical Agents**: Managed by **LangGraph**, the system coordinates between specialized agents for different asset types.
-*   **Instant Diagnostics**: Real-time chat interface that provides root-cause explanations and technical insights (MSE, Threshold, ROC).
-*   **Batch Inference**: Analyzes entire windows of data to identify historical trends and persistent leaks.
+*   **Autonomous Monitoring Pipeline**: A persistent background task (`backend/main.py`) that monitors raw sensor data, triggers model training, and generates status reports every 3 hours.
+*   **Deep Learning Intelligence**: Utilizes **LSTM Autoencoders** to learn specific environmental baselines for every room in the facility, detecting subtle behavioral shifts that simple threshold alarms might miss.
+*   **Multi-Agent Reasoning Chain**: Managed by **LangGraph**, the "Foreman" chatbot uses a chain of specialized agents:
+    *   **The Investigator**: Performs root-cause analysis on telemetry patterns.
+    *   **The Advisor**: Generates immediate and preventative safety recommendations.
+*   **Intensity-Graded Reporting**: Moves beyond binary "Incident/Normal" checks to a 4-point intensity scale (**Critical**, **Warning**, **Normal**, **No Data**) based on battery health, thermal spikes, and AI reconstruction errors.
+*   **Deterministic Guardrails**: Zero-latency room detection that instantly recognizes facility locations even with minor user spelling errors.
 
 ---
 
 ## 🛠 Technology Stack
 
-### Backend & AI
-- **FastAPI**: High-performance API orchestration.
-- **LangGraph & LangChain**: Multi-agent framework for intelligent task routing.
-- **TensorFlow/Keras**: Deep learning for time-series anomaly detection.
-- **PostgreSQL**: Primary data store for IoT sensor telemetry.
-- **Scikit-Learn & Joblib**: Data scaling and artifact management.
+### Intelligence & Backend
+- **Python 3.13** & **FastAPI**: Core logic and high-performance API orchestration.
+- **LangGraph & LangChain**: Multi-agent framework for intelligent reasoning.
+- **TensorFlow/Keras**: Deep learning engine for time-series anomaly detection.
+- **PostgreSQL**: Primary data store for historical sensor telemetry.
+- **Scikit-Learn**: Data preprocessing and MinMaxScaler synchronization.
 
-### Frontend
-- **React 18**: Dynamic, glassmorphic UI.
-- **Vite**: Ultra-fast build tool.
-- **Framer Motion**: Smooth micro-animations for a premium feel.
-- **Vanilla CSS**: Bespoke styling for maximum performance.
+### Frontend Dashboard
+- **React 18**: Dynamic, glassmorphic user interface.
+- **Vite**: Modern frontend build tool.
+- **Framer Motion**: Smooth micro-animations for an interactive user experience.
 
 ---
 
@@ -35,61 +40,56 @@
 
 ```text
 ├── backend/            # Primary ML Pipeline & Data Hub
-│   ├── data/           # Raw sensor telemetry (CSV/DB)
-│   ├── models/         # Persistent LSTM models & Scalers
-│   ├── database/       # DB connection & fetch utilities
-│   └── app.py          # The Autonomous Overseer (Scheduler)
-├── chatbot/            # Multi-Agent API
-│   ├── api.py          # FastAPI server for the chatbot
-│   └── tools_industrial.py # Logic Bridge between Chat and Backend
-└── frontend/           # React Application
-    └── src/components/ # Bespoke UI components (Chat, Sidebar, etc.)
+│   ├── main.py         # Autonomous Overseer & Background Pipeline
+│   ├── status_evaluator.py # Central Graded Intensity Logic (Critical/Warning/Normal)
+│   ├── database/       # DB utilities and Smoke-specific fetchers
+│   ├── data/           # Structured reports and local telemetry snapshots
+│   └── models/         # Persistent LSTM (.h5) models & scalers (.pkl)
+├── chatbot/            # Multi-Agent Supervisor API
+│   ├── api.py          # FastAPI server with LangGraph Intelligence
+│   ├── tools_industrial.py # Logic Bridge for AI Anomaly Detection
+│   └── asset_mapping.py # Facility Hierarchy & Deterministic Guardrails
+├── frontend/           # React Dashboard
+└── archive/            # Legacy artifacts and historical test scripts
 ```
+
+---
+
+## 🧠 Core Intelligence: The LSTM Autoencoder
+
+The system treats every room as a unique environment. Our **LSTM Autoencoder** works by:
+1.  **Compression**: Reducing the high-dimensional sensor data (Temp, Humi, Battery) into a low-dimensional "bottleneck."
+2.  **Reconstruction**: Attempting to rebuild the original data from the bottleneck.
+3.  **Anomaly Scoring**: If the reconstruction error (Mean Squared Error) is significantly high compared to the room's learned baseline, the system flags a potential incident.
 
 ---
 
 ## 🏁 Getting Started
 
-### 1. Prerequisites
-Ensure you have Python 3.9+ and Node.js installed.
-
-### 2. Environment Setup
-Create a `.env` file in the `backend/` and `chatbot/` directories:
+### 1. Environment Configuration
+Create a `.env` file in the project root:
 ```env
-POSTGRES_URI=your_database_connection_string
-GROQ_API_KEY=your_groq_api_key
+POSTGRES_URI=postgresql://user:pass@host/dbname
+GROQ_API_KEY=your_key_here
 ```
 
-### 3. Installation
-**Backend/Chatbot:**
-```bash
-cd chatbot
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
+### 2. Installation
+```powershell
+# Install Backend Dependencies
+pip install -r chatbot/requirements.txt
 
-**Frontend:**
-```bash
+# Install Frontend Dependencies
 cd frontend
 npm install
 ```
 
-### 4. Running the System
-You need to run three components simultaneously:
-1. **Background Pipeline**: `python backend/app.py`
-2. **Chatbot API**: `python chatbot/api.py`
-3. **Frontend Dashboard**: `npm run dev`
-
----
-
-## 🧠 Core Logic: LSTM Autoencoder
-The system uses an **Autoencoder** architecture which:
-1.  **Encodes** a window of "Normal" behavior into a compressed representation.
-2.  **Decodes** it back into original sensor values.
-3.  **Calculates Error (MSE)**: If the error between the input and reconstructed output is higher than a dynamically calculated **Threshold**, an anomaly is triggered.
+### 3. Running the System
+The system requires three parallel services:
+1.  **Background Monitor**: `python backend/main.py`
+2.  **Chatbot Intelligence**: `python chatbot/api.py`
+3.  **Frontend Interface**: `npm run dev`
 
 ---
 
 ## 📜 License
-Internal Industrial Use Only. Designed by **The Foreman Team**.
+Internal Industrial Use Only. Prepared by **The Foreman Team**.
