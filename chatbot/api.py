@@ -103,15 +103,23 @@ def smoke_expert_node(state: AgentState):
     """Expert node for Smoke Alarm diagnostics."""
     query = state['messages'][-1].content
     
-    # Improved room extraction: Check for exact match or contains
+    # Improved room extraction: Check for exact match or contains unique keywords
     rooms_to_check = []
     query_clean = re.sub(r'[^a-zA-Z0-9 ]', '', query.lower())
     
+    # Generic terms that shouldn't trigger a match on their own
+    STOP_WORDS = ["control", "room", "office", "zone", "changing", "area", "storage", "main"]
+    
     for _, name in am.FLAT_MAPPINGS.items():
-        # Check if the room name is inside the query (even if misspelled slightly, e.g. "kichen" starts with "kitc")
-        # Or simple flexible matching
         target = name.lower()
-        if target in query_clean or any(word in query_clean for word in target.split() if len(word) > 3):
+        # 1. Check for exact full name match
+        if target in query_clean:
+            rooms_to_check.append(name)
+            continue
+            
+        # 2. Check for unique keyword match (excluding generic stop words)
+        target_keywords = [w for w in target.split() if len(w) > 3 and w not in STOP_WORDS]
+        if any(kw in query_clean for kw in target_keywords):
             rooms_to_check.append(name)
             
     # Fallback to Canteen ONLY if definitely no room found but intent was smoke
@@ -132,12 +140,15 @@ def smoke_expert_node(state: AgentState):
 def root_cause_node(state: AgentState):
     """Reasoning node to identify patterns and root causes."""
     outputs = state.get("tool_outputs", [])
-    if not outputs or any("Error" in str(o) for o in outputs):
+    # Filter for valid sensor dictionaries, ignore 'Error' strings
+    valid_sensors = [o for o in outputs if isinstance(o, dict)]
+    
+    if not valid_sensors:
         return {"root_cause_analysis": "Diagnostic data unavailable for root cause analysis."}
 
     diagnostic_prompt = f"""
     You are 'The Investigator', an Industrial Root Cause Analyst.
-    Review these sensor reports: {outputs}
+    Review these sensor reports: {valid_sensors}
 
     Identify possible industrial root causes for any Warnings or Critical alerts.
     Look for patterns:
@@ -155,13 +166,19 @@ def recommend_node(state: AgentState):
     """Advisory node to generate actionable industrial recommendations."""
     outputs = state.get("tool_outputs", [])
     root_cause = state.get("root_cause_analysis", "")
+    valid_sensors = [o for o in outputs if isinstance(o, dict)]
     
-    if not outputs or any("Error" in str(o) for o in outputs):
+    if not valid_sensors:
         return {"recommendations": "Verify sensor connection and power supply."}
+
+    # If all sensors are Normal, keep recommendations concise to avoid 'alert fatigue'
+    has_issues = any(s.get("status") != "Normal" for s in valid_sensors)
+    if not has_issues:
+        return {"recommendations": "System healthy. No immediate action required. Continue routine monitoring as per SOP."}
 
     recommend_prompt = f"""
     You are 'The Safety Advisor'.
-    Status: {outputs}
+    Status: {valid_sensors}
     Inferred Cause: {root_cause}
 
     Provide 3-4 actionable industrial recommendations. 
