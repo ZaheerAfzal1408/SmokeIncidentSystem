@@ -89,9 +89,9 @@ def supervisor_node(state: AgentState):
     User Query: {last_message}
     
     Identify the user's intent:
-    - If they ask about smoke alarms, sensors, fire, or specific rooms (e.g., 'Check canteen smoke', 'Any smoke alarms going off?'), set next_node to 'smoke_expert'.
+    - If they ask about smoke alarms, sensors, fire, or ask to 'check'/'status' of ANY location or room (even if not mentioned by name previously), set next_node to 'smoke_expert'.
     - If user asks about anything about previous query, then analyze that query and provide the response.
-    - If it's a general greeting, set next_node to 'FINISH'.
+    - If it's a general greeting like 'hi' or 'hello', set next_node to 'FINISH'.
     
     Return ONLY the node name: 'smoke_expert', or 'FINISH'.
     """
@@ -306,7 +306,12 @@ async def chat_handler(request: ChatRequest):
             """
             final_response = llm.invoke(summary_prompt).content
         else:
-            final_response = "I am 'The Foreman'. I can help you monitor Smoke Alarms. Which room should I check for you?"
+            # Check if an agent gave a specific reason for no results (e.g. room not found)
+            last_msg = result['messages'][-1]
+            if isinstance(last_msg, AIMessage) and last_msg.content != request.message:
+                final_response = last_msg.content
+            else:
+                final_response = "I am 'The Foreman'. I can help you monitor Smoke Alarms. Which room should I check for you?"
             
         return {
             "reply": final_response,
