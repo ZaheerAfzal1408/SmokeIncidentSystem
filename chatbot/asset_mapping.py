@@ -1,85 +1,9 @@
 import os
 import sys
+import threading
+import time
 import pandas as pd
 import logging
-
-# --- Asset Mappings ---
-# Consolidating all zones into a master dictionary for easier lookup
-ALL_MAPPINGS = {
-    "Zone 1": {
-        "3RKXvuYHwqP06wXeRWxjWz": "Auditors Room",
-        "7826DZrApgxTcamNfN9kHg": "Canteen",
-        "3rAIKzsEbZG5gzFZelxabF": "CCTV Room",
-        "5mPVIJF5Nh4CqR3QUYpAjR": "Decanting Area New",
-        "2qO9MTDE5VPFmjCoX0fNE6": "Gate 2 Offices",
-        "7h8pO3UHm6nTyv42vuQzXi": "Kitchen",
-        "6Mdop5HdEcc7vDO8eRVdLM": "Main Offices Directors",
-        "6ZSxNeX8SYe6flIsocchM3": "Main Offices Management 1F",
-        "63AirSNaI5wztdEUFFUs23": "Main Offices Management gf",
-        "4iwqa2ceLXFdLGt7mHathd": "Small Carton Store"
-    },
-    "Zone 2/QAD": {
-        "7N9LOGb2KLw7czE3TrdiOB": "Qad Lab 1f",
-        "7cLqitJnGFzPy1DO36Fcm5": "Qad Lab gf",
-    },
-    "Zone 2/Retention Lab": {
-        "2DQumzp7GYynNRWmqjgssU": "Retention Lab",
-    },
-    "Zone 2/Refinery": {
-        "70LHHeMiANoMM7EB1AmtLr": "1st F",
-        "3YPZxzT2uVE4OAIxhuLHUp": "2nd F",
-    },
-    "Zone 2/GF": {
-        "2xiR0IkPjlnm31IQmB7DdC": "GF",
-    },
-    "Zone 3": {
-        "5Nef89z6z9YaKrZPoazQRZ": "Physical Refinery"
-    },
-    "Zone 4": {
-        "5TPAQczKDsOvUlNKwh2pSU": "Tin Store",
-        "6USUZXtavHDFYEIWBW80cx": "U&M Workshop Office",
-        "7ia0tKsN1oYAmMjCgarxMZ": "Main Store Record Room",
-        "2wuqtq8RvUObWbVi1u9B2o": "UIL Boiler Office",
-        "3g7fCBJptu14QJZhWeCHuz": "Main Store",
-        "7gcv0C95T5HLTkJviCwL9p": "E&I Change Room",
-        "6Nxf6VhU4LCi7DV8pgV8iz": "Main Store Back Side",
-        "4ucS8LJaADJ0CzZqtRmto5": "RO Plant Control Room",
-        "6QCFyciztEoKeK4kGx2YmD": "Chemical Store",
-        "3KbEN9RpjWIxIyxWCxQa5E": "UIL Boiler",
-        "4yTThESvBoBi1qBa2bEr0e": "Carton Store",
-        "2JmJWr5dDSfIYMYluAZMej": "Bucket Wrapping",
-        "6bXBQgsCVgunQ5SE7wXtsU": "Scrap Yard",
-        "6zN8mxp4M1ulxzrojMQ7tB": "Power House",
-        "65lPqyU6ASwTV6icd51kur": "LT Room",
-        "5NAujjYIOPW4LeM6EjBt4p": "Generator Control Room",
-        "6psOOURHXm9wN1HWGxVSch": "RO Plant",
-        "3GH0tB0HlaFe64ISu2wRGB": "Hydrogenation",
-        "3EFpNtIXf36rTFO4J4D7jU": "Generator Room",
-        "4LF2fCGIaBXgWnKS5yBjRX": "E&I Workshop",
-        "2NCBPptuGnYZRRvz0ppEDW": "U&M Workshop",
-        "2Qf1bWPY3EquFKq7bBdw2d": "U&M Changing Room",
-        "21ajjPOsoluMMI0vSSTEqs": "Bucket Storage Area"
-    },
-    "Zone 5/Mezanine Floor": {
-        "5Y5EshMjQn2Q9KYIEIg8VR": "Solar Control Room",
-        "6NnZAks2aXwrzhKD06xsum": "Office"
-    }
-}
-
-# Flat dictionary for quick ID-to-Name lookups
-FLAT_MAPPINGS = {id: name for zone in ALL_MAPPINGS.values() for id, name in zone.items()}
-
-def get_asset_name(asset_id):
-    """Returns the user-friendly name for a given hash ID."""
-    return FLAT_MAPPINGS.get(asset_id, asset_id)
-
-def get_asset_id(name):
-    """Returns the hash ID for a given name (case-insensitive)."""
-    search_name = name.lower().strip()
-    for aid, n in FLAT_MAPPINGS.items():
-        if n.lower() == search_name:
-            return aid
-    return None
 
 # --- Database Layer Setup ---
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -88,17 +12,144 @@ if backend_path not in sys.path:
     sys.path.append(backend_path)
 
 try:
-    from database import db_utils 
+    from backend.database import db_utils 
     execute_query = db_utils.execute_query
 except ImportError as e:
-    logging.error(f"Failed to import db_utils: {e}. Ensure backend path is correct.")
-    def execute_query(*args, **kwargs): return []
+    # Try alternate import path based on previous errors
+    try:
+        from database import db_utils
+        execute_query = db_utils.execute_query
+    except ImportError as e2:
+        logging.error(f"Failed to import db_utils: {e2}. Ensure backend path is correct.")
+        def execute_query(*args, **kwargs): return []
 
 logger = logging.getLogger(__name__)
 
+# --- Dynamic Caches ---
+ASSET_CACHE = {}   # {asset_id: asset_name}
+ZONE_CACHE = {}    # {asset_id: zone_name}
+
+# --- Fetch Smoke Assets from DB (Hierarchical) ---
+def fetch_smoke_assets():
+    print("\n[ASSET_MAPPING] Fetching hierarchical smoke assets from DB...")
+
+    query = """
+        WITH RECURSIVE hierarchy AS (
+            -- Start with "Smoke Alarm System" roots
+            SELECT 
+                id, 
+                name, 
+                parent_id, 
+                NULL::text as zone_path,
+                0 as depth
+            FROM openremote.asset 
+            WHERE name = 'Smoke Alarm System'
+            
+            UNION ALL
+            
+            -- Recursively join children
+            SELECT 
+                a.id, 
+                a.name, 
+                a.parent_id,
+                CASE 
+                    WHEN h.depth = 0 THEN a.name -- This is 'Zone 1', 'Zone 2', etc.
+                    ELSE h.zone_path || '/' || a.name -- Append sub-zones
+                END as zone_path,
+                h.depth + 1 as depth
+            FROM openremote.asset a
+            JOIN hierarchy h ON a.parent_id = h.id
+        )
+        SELECT 
+            id, 
+            name, 
+            zone_path
+        FROM hierarchy 
+        WHERE depth > 0 
+        -- Identify assets (usually leaf nodes in the 'Smoke Alarm System' group)
+        AND id NOT IN (SELECT DISTINCT parent_id FROM openremote.asset WHERE parent_id IS NOT NULL)
+        -- Filter out known system nodes that aren't rooms
+        AND name NOT IN ('ControlNode', 'GSM', 'MCB001', 'zone1Main')
+    """
+
+    try:
+        results = execute_query(query)
+
+        print(f"[ASSET_MAPPING] Raw DB Results Count: {len(results)}")
+
+        asset_map = {}
+        zone_map = {}
+
+        # The 'zone_path' for a leaf node will be e.g. 'Zone 2/QAD/Qad Lab 1f'
+        # We want the zone to be everything BEFORE the last name. 
+        # But wait, the query already constructs 'zone_path' including the current name at the leaf.
+        # Let's adjust the query or Python logic to get the parent path as 'Zone'.
+
+        for row in results:
+            full_path = row["zone_path"] if row["zone_path"] else "Unknown"
+            
+            # Split path to separate the room name from its zone hierarchy
+            if '/' in full_path:
+                parts = full_path.split('/')
+                zone_name = "/".join(parts[:-1]) # Everything except the last part
+                asset_name = parts[-1] 
+            else:
+                zone_name = full_path # If it's just 'Zone 1', it's the zone itself? No, that shouldn't happen for leaf nodes.
+                asset_name = row["name"]
+
+            # Special case: if the leaf node is directly under "Smoke Alarm System" (shouldn't happen given screenshots)
+            if not zone_name or zone_name == asset_name:
+                zone_name = "General"
+
+            # print(f"[ASSET_MAPPING] Loaded → {asset_name} ({row['id']}) | Zone: {zone_name}")
+            asset_map[row["id"]] = asset_name
+            zone_map[row["id"]] = zone_name
+
+        print(f"[ASSET_MAPPING] Total Assets Loaded: {len(asset_map)}\n")
+
+        return asset_map, zone_map
+
+    except Exception as e:
+        print(f"[ASSET_MAPPING ERROR] {e}")
+        return {}, {}
+
+# --- Load Cache ---
+def load_assets():
+    global ASSET_CACHE, ZONE_CACHE
+    ASSET_CACHE, ZONE_CACHE = fetch_smoke_assets()
+    print("[ASSET_MAPPING] Cache Ready\n")
+
+# --- Auto Refresh Cache ---
+def auto_refresh_assets(interval=1800):
+    def loop():
+        while True:
+            time.sleep(interval)
+            load_assets()
+
+    threading.Thread(target=loop, daemon=True).start()
+
+# Initialize cache immediately upon import
+load_assets()
+auto_refresh_assets()
+
+# --- Lookup Functions ---
+def get_asset_name(asset_id):
+    """Returns the user-friendly name for a given hash ID."""
+    return ASSET_CACHE.get(asset_id, asset_id)
+
+def get_asset_id(name):
+    """Returns the hash ID for a given name (case-insensitive)."""
+    search_name = name.lower().strip()
+    for aid, n in ASSET_CACHE.items():
+        if n.lower() == search_name:
+            return aid
+    return None
+
+def get_asset_zone(asset_id):
+    """Returns the zone name for a given hash ID."""
+    return ZONE_CACHE.get(asset_id, "Unknown")
+
 # --- New Optimized Fetcher ---
-
-
 
 def fetch_smoke_data(asset_id: str, days: int = 30):
     """

@@ -12,8 +12,8 @@ from sklearn.preprocessing import MinMaxScaler
 
 # Import from your existing asset_mapping
 from asset_mapping import (
-    get_asset_id, 
-    ALL_MAPPINGS, 
+    get_asset_id,
+    get_asset_zone,
     fetch_smoke_data,
 )
 
@@ -69,11 +69,7 @@ def analyze_smoke_incident(asset_name: str):
         return f"Error: {asset_name} not recognized."
 
     # 1. IDENTIFY HIERARCHY (Zone -> Room)
-    zone_name = "Unknown"
-    for zone, mapping in ALL_MAPPINGS.items():
-        if asset_id in mapping:
-            zone_name = zone
-            break
+    zone_name = get_asset_zone(asset_id)
     
     import re
     def slugify(text):

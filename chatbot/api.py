@@ -65,18 +65,24 @@ class AgentState(TypedDict):
     root_cause_analysis: str
     recommendations: str
     final_response: str
+    check_all: bool
 
 def supervisor_node(state: AgentState):
     """The Root Supervisor that routes to experts."""
     last_message = state['messages'][-1].content
     
+    # 0. Global Check Override
+    query_lower = last_message.lower()
+    if any(phrase in query_lower for phrase in ["any last incident", "all incidents", "scan all", "all rooms", "all zones"]):
+        logger.info(f"Guardrail trigger: Global scan requested.")
+        return {"next_node": 'smoke_expert', "check_all": True}
+
     # 1. Deterministic Guardrail Override: 
     # If the query contains any known room name, FORCE routing to smoke_expert instantly!
-    query_lower = last_message.lower()
-    for room_name in am.FLAT_MAPPINGS.values():
+    for room_name in am.ASSET_CACHE.values():
         if room_name.lower() in query_lower:
             logger.info(f"Guardrail trigger: '{room_name}' detected. Routing to incident expert.")
-            return {"next_node": 'smoke_expert'}
+            return {"next_node": 'smoke_expert', "check_all": False}
     
     prompt = f"""
     You are 'The Foreman', an Incident Manager Supervisor.
@@ -97,34 +103,64 @@ def supervisor_node(state: AgentState):
     else:
         next_node = 'FINISH'
         
-    return {"next_node": next_node}
+    return {"next_node": next_node, "check_all": False}
 
 def smoke_expert_node(state: AgentState):
     """Expert node for Smoke Alarm diagnostics."""
     query = state['messages'][-1].content
     
-    # Improved room extraction: Check for exact match or contains unique keywords
     rooms_to_check = []
-    query_clean = re.sub(r'[^a-zA-Z0-9 ]', '', query.lower())
     
-    # Generic terms that shouldn't trigger a match on their own
-    STOP_WORDS = ["control", "room", "office", "zone", "changing", "area", "storage", "main"]
-    
-    for _, name in am.FLAT_MAPPINGS.items():
-        target = name.lower()
-        # 1. Check for exact full name match
-        if target in query_clean:
-            rooms_to_check.append(name)
-            continue
-            
-        # 2. Check for unique keyword match (excluding generic stop words)
-        target_keywords = [w for w in target.split() if len(w) > 3 and w not in STOP_WORDS]
-        if any(kw in query_clean for kw in target_keywords):
-            rooms_to_check.append(name)
-            
-    # Fallback to Canteen ONLY if definitely no room found but intent was smoke
-    if not rooms_to_check:
-        rooms_to_check.append("Canteen")
+    if state.get("check_all", False):
+        logger.info("Executing Global Scan Across All Zones...")
+        rooms_to_check = list(am.ASSET_CACHE.values())
+    else:
+        query_clean = re.sub(r'[^a-zA-Z0-9 ]', '', query.lower())
+        
+        # 1. Collect all potential phrase matches
+        potential_matches = []
+        for name in am.ASSET_CACHE.values():
+            target = name.lower()
+            # Whole phrase match with word boundaries
+            match = re.search(rf'\b{re.escape(target)}\b', query_clean)
+            if match:
+                potential_matches.append({
+                    "name": name,
+                    "span": match.span(),
+                    "length": len(target)
+                })
+        
+        # 2. Filtering Logic: Prioritize longer matches to avoid subsets
+        # (e.g., matching 'Main Offices' but not 'Office' individually within that phrase)
+        potential_matches.sort(key=lambda x: x["length"], reverse=True)
+        
+        final_rooms = []
+        consumed_ranges = []
+        
+        for match in potential_matches:
+            start, end = match["span"]
+            # Ensure no overlap with a longer match already picked
+            if not any(start < c_end and end > c_start for c_start, c_end in consumed_ranges):
+                final_rooms.append(match["name"])
+                consumed_ranges.append((start, end))
+        
+        rooms_to_check = final_rooms
+        
+        # 3. Fallback: If still nothing, try keyword matching ONLY if no phrases were matched
+        if not rooms_to_check:
+            STOP_WORDS = ["control", "room", "office", "zone", "changing", "area", "storage", "main"]
+            for _, name in am.ASSET_CACHE.items():
+                target = name.lower()
+                target_keywords = [w for w in target.split() if len(w) > 3 and w not in STOP_WORDS]
+                if any(re.search(rf'\b{re.escape(kw)}\b', query_clean) for kw in target_keywords):
+                    rooms_to_check.append(name)
+
+        if not rooms_to_check:
+            return {
+                "messages": [AIMessage(content="I'm sorry, I couldn't find the specific room or zone you're looking for in my system. Could you please double-check the name? (e.g. 'Main Offices Management gf')")],
+                "tool_outputs": [],
+                "next_node": "FINISH"
+            }
     
     outputs = []
     for room in rooms_to_check:
@@ -207,7 +243,14 @@ workflow.add_conditional_edges(
     }
 )
 
-workflow.add_edge("smoke_expert", "root_cause")
+workflow.add_conditional_edges(
+    "smoke_expert",
+    lambda x: x.get("next_node", "root_cause"),
+    {
+        "root_cause": "root_cause",
+        "FINISH": END
+    }
+)
 workflow.add_edge("root_cause", "recommend")
 workflow.add_edge("recommend", END)
 
@@ -226,7 +269,8 @@ async def chat_handler(request: ChatRequest):
             "tool_outputs": [],
             "root_cause_analysis": "",
             "recommendations": "",
-            "final_response": ""
+            "final_response": "",
+            "check_all": False
         }
         
         # Execute the Graph
