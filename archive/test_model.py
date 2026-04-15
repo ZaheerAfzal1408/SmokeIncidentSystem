@@ -76,7 +76,7 @@ def process_coldrooms():
         X_pred = model.predict(X_room, verbose=0)
         mse_per_sequence = np.mean(np.power(X_room - X_pred, 2), axis=(1, 2))
 
-        anomaly_list = []
+        incident_list = []
         for i, mse in enumerate(mse_per_sequence):
             actual_row = group.iloc[i + TIME_STEPS - 1]
             temp = float(actual_row["temperature"])
@@ -87,20 +87,20 @@ def process_coldrooms():
 
             # Detection logic
             if temp == 0 and hum == 0:
-                anomaly_list.append({"timestamp": ts, "type": "sensor_fault", "temp": temp})
+                incident_list.append({"timestamp": ts, "type": "sensor_fault", "temp": temp})
             elif temp_diff > 3 or hum_diff > 10:
-                anomaly_list.append({"timestamp": ts, "type": "sudden_spike", "temp": temp})
+                incident_list.append({"timestamp": ts, "type": "sudden_spike", "temp": temp})
             elif mse > threshold:
                 if temp_diff < 0.5 and hum_diff < 2: continue # Ignore drift
-                anomaly_list.append({"timestamp": ts, "type": "model_anomaly", "temp": temp, "mse": float(mse)})
+                incident_list.append({"timestamp": ts, "type": "model_incident", "temp": temp, "mse": float(mse)})
 
         results.append({
             "coldroom_name": name,
-            "anomaly": anomaly_status,
-            "status": "Anomaly Detected" if anomaly_list else "Normal",
-            "anomaly_count": len(anomaly_list),
+            "incident": incident_status,
+            "status": "incident Detected" if incident_list else "Normal",
+            "incident_count": len(incident_list),
             "latest_temp": float(group["temperature"].iloc[-1]),
-            "anomalies": anomaly_list[-3:], # Show last 3
+            "anomalies": incident_list[-3:], # Show last 3
         })
     return results
 
@@ -173,7 +173,7 @@ def process_tanks():
         X_pred = model.predict(X_tank, verbose=0)
         mae_per_sequence = np.mean(np.abs(X_tank - X_pred), axis=(1, 2))
 
-        anomaly_list = []
+        incident_list = []
         for i, mae in enumerate(mae_per_sequence):
             row = group.iloc[i + TIME_STEPS - 1]
             level = float(row["level_feet"])
@@ -181,39 +181,39 @@ def process_tanks():
             ts = row["sensor_timestamp"].strftime("%Y-%m-%d %H:%M:%S")
 
             if level == 0.0:
-                anomaly_list.append({"timestamp": ts, "type": "sensor_fault", "level": level})
+                incident_list.append({"timestamp": ts, "type": "sensor_fault", "level": level})
             elif level < 0 or level > (max_ft + 5):
-                anomaly_list.append({"timestamp": ts, "type": "impossible_value", "level": level})
+                incident_list.append({"timestamp": ts, "type": "impossible_value", "level": level})
             elif roc_abs > SPIKE_THRESHOLD:
-                anomaly_list.append({"timestamp": ts, "type": "sudden_spike", "level": level})
+                incident_list.append({"timestamp": ts, "type": "sudden_spike", "level": level})
             elif mae > threshold:
                 if mae > threshold * 10:
-                    anomaly_list.append({"timestamp": ts, "type": "critical_anomaly", "level": level, "mae": float(mae)})
+                    incident_list.append({"timestamp": ts, "type": "critical_incident", "level": level, "mae": float(mae)})
                 elif roc_abs >= 0.05:
-                    anomaly_list.append({"timestamp": ts, "type": "model_anomaly", "level": level, "mae": float(mae)})
+                    incident_list.append({"timestamp": ts, "type": "model_incident", "level": level, "mae": float(mae)})
 
         results.append({
             "tank_id": tank_id,
-            "status": "Anomaly Detected" if anomaly_list else "Normal",
-            "anomaly_count": len(anomaly_list),
+            "status": "incident Detected" if incident_list else "Normal",
+            "incident_count": len(incident_list),
             "latest_level": float(group["level_feet"].iloc[-1]),
-            "anomalies": anomaly_list[-3:]
+            "anomalies": incident_list[-3:]
         })
     return results
 
 def main():
-    print("--- ANOMALY DETECTION TEST REPORT ---")
+    print("--- incident DETECTION TEST REPORT ---")
     cr_results = process_coldrooms()
     tank_results = process_tanks()
 
     print("\n[COLDROOMS]")
     for r in cr_results:
-        print(f"{r['coldroom_name']}: {r['status']} | Count: {r['anomaly_count']} | Temp: {r['latest_temp']:.2f}")
+        print(f"{r['coldroom_name']}: {r['status']} | Count: {r['incident_count']} | Temp: {r['latest_temp']:.2f}")
 
     print("\n[REFINERY TANKS]")
     for r in tank_results:
         if 'status' in r:
-            print(f"{r['tank_id']}: {r['status']} | Count: {r.get('anomaly_count', 0)} | Level: {r.get('latest_level', 0):.2f}")
+            print(f"{r['tank_id']}: {r['status']} | Count: {r.get('incident_count', 0)} | Level: {r.get('latest_level', 0):.2f}")
 
 if __name__ == "__main__":
     main()

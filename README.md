@@ -4,7 +4,7 @@
 ![AI Engine](https://img.shields.io/badge/Engine-LSTM%20Autoencoder-blue)
 ![Architecture](https://img.shields.io/badge/Architecture-Multi--Agent-orange)
 
-The **Smoke Incident System** is a high-fidelity industrial safety platform designed for autonomous smoke alarm monitoring and anomaly detection. It transitions standard IoT sensor telemetry into actionable, human-readable diagnostics through a sophisticated hierarchy of deep learning models and reasoning agents.
+The **Smoke Incident System** is a high-fidelity industrial safety platform designed for autonomous smoke alarm monitoring and incident detection. It transitions standard IoT sensor telemetry into actionable, human-readable diagnostics through a sophisticated hierarchy of deep learning models and reasoning agents.
 
 ---
 
@@ -25,7 +25,7 @@ The **Smoke Incident System** is a high-fidelity industrial safety platform desi
 ### Intelligence & Backend
 - **Python 3.13** & **FastAPI**: Core logic and high-performance API orchestration.
 - **LangGraph & LangChain**: Multi-agent framework for intelligent reasoning.
-- **TensorFlow/Keras**: Deep learning engine for time-series anomaly detection.
+- **TensorFlow/Keras**: Deep learning engine for time-series incident detection.
 - **PostgreSQL**: Primary data store for historical sensor telemetry.
 - **Scikit-Learn**: Data preprocessing and MinMaxScaler synchronization.
 
@@ -47,7 +47,7 @@ The **Smoke Incident System** is a high-fidelity industrial safety platform desi
 │   └── models/         # Persistent LSTM (.h5) models & scalers (.pkl)
 ├── chatbot/            # Multi-Agent Supervisor API
 │   ├── api.py          # FastAPI server with LangGraph Intelligence
-│   ├── tools_industrial.py # Logic Bridge for AI Anomaly Detection
+│   ├── tools_industrial.py # Logic Bridge for AI incident Detection
 │   └── asset_mapping.py # Facility Hierarchy & Deterministic Guardrails
 ├── frontend/           # React Dashboard
 └── archive/            # Legacy artifacts and historical test scripts
@@ -60,7 +60,7 @@ The **Smoke Incident System** is a high-fidelity industrial safety platform desi
 The system treats every room as a unique environment. Our **LSTM Autoencoder** works by:
 1.  **Compression**: Reducing the high-dimensional sensor data (Temp, Humi, Battery) into a low-dimensional "bottleneck."
 2.  **Reconstruction**: Attempting to rebuild the original data from the bottleneck.
-3.  **Anomaly Scoring**: If the reconstruction error (Mean Squared Error) is significantly high compared to the room's learned baseline, the system flags a potential incident.
+3.  **incident Scoring**: If the reconstruction error (Mean Squared Error) is significantly high compared to the room's learned baseline, the system flags a potential incident.
 
 ---
 

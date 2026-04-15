@@ -115,7 +115,7 @@ def analyze_smoke_incident(asset_name: str):
             joblib.dump(scaler, scaler_path)
             joblib.dump({'threshold': 0.05}, config_path)
             
-            # Sequence Autoencoder for Reconstruction Anomaly Target
+            # Sequence Autoencoder for Reconstruction incident Target
             inputs = Input(shape=(SMOKE_TIME_STEPS, 4))
             x = LSTM(16, activation='relu')(inputs)
             x = RepeatVector(SMOKE_TIME_STEPS)(x)
@@ -171,7 +171,7 @@ def analyze_smoke_incident(asset_name: str):
             X_pred = model.predict(X_seq, verbose=0)
             mse = float(np.mean(np.square(X_seq - X_pred)))
             
-            is_ai_anomaly = mse > threshold
+            is_ai_incident = mse > threshold
             
             # --- New Status Evaluator Integration ---
             warn_str = str(group['warn'].iloc[-1]).lower()
@@ -180,7 +180,7 @@ def analyze_smoke_incident(asset_name: str):
             latest_bat_v = float(group.iloc[-1]["bat_voltage"])
             
             intensity, status = evaluate_smoke_status(
-                anomaly_detected=is_ai_anomaly,
+                incident_detected=is_ai_incident,
                 warn_string=warn_str,
                 temp=latest_temp,
                 humi=latest_humi,
@@ -195,12 +195,12 @@ def analyze_smoke_incident(asset_name: str):
                 "name": f"{asset_name} ({s_node})",
                 "zone": zone_name,
                 "status": status,
-                "anomaly": 1 if status != "Normal" else 0,
+                "incident": 1 if status != "Normal" else 0,
                 "intensity": intensity,
                 "latest_temp": latest_temp,
                 "latest_humi": latest_humi,
                 "bat_v": latest_bat_v,
-                "anomaly_score": mse,
+                "incident_score": mse,
                 "threshold": threshold,
                 "timestamp": str(group.iloc[-1]["sensor_timestamp"])
             })

@@ -1,4 +1,4 @@
-name,zone,status,anomaly,latest_temp,latest_humi,bat_v,anomaly_score,threshold,timestamp,report_timestamp
+name,zone,status,incident,latest_temp,latest_humi,bat_v,incident_score,threshold,timestamp,report_timestamp
 Auditors Room (No Hardware),Zone 1,No Data,0,0.0,0.0,0.0,0.0,0.05,2026-04-14 15:33:09,2026-04-14 15:41:13
 Canteen (No Hardware),Zone 1,No Data,0,0.0,0.0,0.0,0.0,0.05,2026-04-14 15:33:11,2026-04-14 15:41:13
 CCTV Room (No Hardware),Zone 1,No Data,0,0.0,0.0,0.0,0.0,0.05,2026-04-14 15:33:12,2026-04-14 15:41:13

@@ -1,12 +1,12 @@
 import numpy as np
 from datetime import datetime
 
-def evaluate_coldroom_status(anomaly_detected, temp, is_night, is_weekend, is_peak, reconstruction_error, threshold):
+def evaluate_coldroom_status(incident_detected, temp, is_night, is_weekend, is_peak, reconstruction_error, threshold):
     """
     Implements the intensity math from your JavaScript snippet for Coldrooms.
     """
     intense = 0
-    if anomaly_detected:
+    if incident_detected:
         intense += 2
         if is_night:
             intense += 1
@@ -27,12 +27,12 @@ def evaluate_coldroom_status(anomaly_detected, temp, is_night, is_weekend, is_pe
         
     return intense, level
 
-def evaluate_tank_status(anomaly_detected, anomalies, is_night):
+def evaluate_tank_status(incident_detected, anomalies, is_night):
     """
     Implements the intensity math from your JavaScript snippet for Tanks.
     """
     intense = 0
-    if anomaly_detected:
+    if incident_detected:
         intense += 2
         
     # Check for specific dangerous types
@@ -47,7 +47,7 @@ def evaluate_tank_status(anomaly_detected, anomalies, is_night):
     if has_fault:
         intense += 1
         
-    if anomaly_detected and is_night:
+    if incident_detected and is_night:
         intense += 1
         
     # Mapping to Level
@@ -59,7 +59,7 @@ def evaluate_tank_status(anomaly_detected, anomalies, is_night):
         
     return intense, level
 
-def evaluate_smoke_status(anomaly_detected, warn_string, temp, humi, bat_v, mse, threshold):
+def evaluate_smoke_status(incident_detected, warn_string, temp, humi, bat_v, mse, threshold):
     """
     Implements the intensity math for Smoke Alarms.
     Factors: AI Deviations, Hardware Warnings, and Environmental Spikes.
@@ -67,10 +67,10 @@ def evaluate_smoke_status(anomaly_detected, warn_string, temp, humi, bat_v, mse,
     intense = 0
     
     # 1. AI Deviation Logic
-    if anomaly_detected:
+    if incident_detected:
         intense += 2
     elif mse > (threshold * 0.8):
-        intense += 1 # Pre-anomaly warning
+        intense += 1 # Pre-incident warning
         
     # 2. Hardware Warnings (String-based)
     if warn_string in ['warn', 'fault', 'remove']:

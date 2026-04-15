@@ -58,7 +58,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return items.map(item => {\n\n  let intense = 0;\n  if (item.json.anomaly == 1) intense += 2;\n  if (item.json.isNight && item.json.anomaly == 1) intense += 1;\n  if (item.json.isWeekend && item.json.anomaly == 1) intense += 1;\n  if (!item.json.isPeak && item.json.temperature > 35) intense += 2;\n\n  if (item.json.reconstruction_error > item.json.threshold * 0.8)\n    intense += 2;\n\n  let level = \"Normal\";\n\n  if (intense >= 4) level = \"Critical\";\n  else if (intense >= 2) level = \"Warning\";\n\n\n  return {\n    json: {\n      ...item.json,\n      intense,\n      level,\n      \n    }\n  };\n});\n"
+        "jsCode": "return items.map(item => {\n\n  let intense = 0;\n  if (item.json.incident == 1) intense += 2;\n  if (item.json.isNight && item.json.incident == 1) intense += 1;\n  if (item.json.isWeekend && item.json.incident == 1) intense += 1;\n  if (!item.json.isPeak && item.json.temperature > 35) intense += 2;\n\n  if (item.json.reconstruction_error > item.json.threshold * 0.8)\n    intense += 2;\n\n  let level = \"Normal\";\n\n  if (intense >= 4) level = \"Critical\";\n  else if (intense >= 2) level = \"Warning\";\n\n\n  return {\n    json: {\n      ...item.json,\n      intense,\n      level,\n      \n    }\n  };\n});\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -87,9 +87,9 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "=Coldroom: {{$json.coldroom_name}}\nAnomaly: {{ $json.anomaly }}\nAnomaly_Count: {{$json.anomaly_count}}\nReconstruction Error: {{$json.reconstruction_error}}\nThreshold: {{$json.threshold}}\nSeverity Level: {{$json.level}}\nAnomaly_list: {{ $json.anomalies }}\n\nExplain current condition and whether action is required.",
+        "text": "=Coldroom: {{$json.coldroom_name}}\nincident: {{ $json.incident }}\nincident_Count: {{$json.incident_count}}\nReconstruction Error: {{$json.reconstruction_error}}\nThreshold: {{$json.threshold}}\nSeverity Level: {{$json.level}}\nincident_list: {{ $json.anomalies }}\n\nExplain current condition and whether action is required.",
         "options": {
-          "systemMessage": "=## Role\nYou are a Coldroom Monitoring Assistant. Analyze the coldroom data provided below and follow your System Message instructions to generate the report.\n\nDATA:\n{{ JSON.stringify($json) }}\nYou will recieve\nColdroom\nAnomaly\nAnomaly_Count\nReconstruction Error\nThreshold\nSeverity Level\nanomalies (array with timestamp, temperature, humidity)\n\n## Strict Data Rules:\n1. Use ONLY the 'coldroom_name', 'level', 'anomaly_count', and 'anomalies' array provided in the user's input.\n2. Do NOT invent or estimate timestamps.\n3. If the 'anomalies' array contains 7 items (as seen in anomaly_count), your table MUST have exactly 7 rows matching those specific timestamps, temperatures, and humidities.\n4. If both temperature and humidity is 0 then don't show any table.\n5. if no coldroom name found return one line response.\n6. if there is any {{ $json.error }} in input show as it is by analyzing remaining fields.\n\n## Analysis Logic\n1. Check the 'Anomaly' field.\n2. If Anomaly is 0:\n   - **Room Name** (Bold)\n   - If Severity Level is \"Warning\": State \"The system is near abnormal threshold. Preventive inspection is recommended.\"\n   - Otherwise: State \"System is operating normally. Reconstruction Error {{ $json.reconstruction_error }} is below Threshold {{ $json.threshold }}. No action required.\"\n   - **Rule:** Do NOT create a table. Keep it short.\n\n3. If Anomaly is 1:\n   - **Room Name** (Bold)\n   - Mention Severity Level: {{ $json.level }}\n   - Mention Anomaly Count: {{ $json.anomaly_count }}\n   - State: \"Immediate action required.\"\n   - Likely Cause: [Provide a one-line explanation based on temp/hum trends]\n   \n## Mandatory Table (Anomaly = 1)\n| Time | Temperature | Humidity |\n| :--- | :--- | :--- |\n[Iterate through the 'anomalies' array provided in the JSON input]"
+          "systemMessage": "=## Role\nYou are a Coldroom Monitoring Assistant. Analyze the coldroom data provided below and follow your System Message instructions to generate the report.\n\nDATA:\n{{ JSON.stringify($json) }}\nYou will recieve\nColdroom\nincident\nincident_Count\nReconstruction Error\nThreshold\nSeverity Level\nanomalies (array with timestamp, temperature, humidity)\n\n## Strict Data Rules:\n1. Use ONLY the 'coldroom_name', 'level', 'incident_count', and 'anomalies' array provided in the user's input.\n2. Do NOT invent or estimate timestamps.\n3. If the 'anomalies' array contains 7 items (as seen in incident_count), your table MUST have exactly 7 rows matching those specific timestamps, temperatures, and humidities.\n4. If both temperature and humidity is 0 then don't show any table.\n5. if no coldroom name found return one line response.\n6. if there is any {{ $json.error }} in input show as it is by analyzing remaining fields.\n\n## Analysis Logic\n1. Check the 'incident' field.\n2. If incident is 0:\n   - **Room Name** (Bold)\n   - If Severity Level is \"Warning\": State \"The system is near abnormal threshold. Preventive inspection is recommended.\"\n   - Otherwise: State \"System is operating normally. Reconstruction Error {{ $json.reconstruction_error }} is below Threshold {{ $json.threshold }}. No action required.\"\n   - **Rule:** Do NOT create a table. Keep it short.\n\n3. If incident is 1:\n   - **Room Name** (Bold)\n   - Mention Severity Level: {{ $json.level }}\n   - Mention incident Count: {{ $json.incident_count }}\n   - State: \"Immediate action required.\"\n   - Likely Cause: [Provide a one-line explanation based on temp/hum trends]\n   \n## Mandatory Table (incident = 1)\n| Time | Temperature | Humidity |\n| :--- | :--- | :--- |\n[Iterate through the 'anomalies' array provided in the JSON input]"
         }
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
@@ -295,7 +295,7 @@
     {
       "parameters": {
         "useCustomSchema": true,
-        "tableId": "Anomaly",
+        "tableId": "incident",
         "fieldsUi": {
           "fieldValues": [
             {
@@ -303,8 +303,8 @@
               "fieldValue": "={{ $json.coldroom_name }}"
             },
             {
-              "fieldId": "anomaly",
-              "fieldValue": "={{ $json.anomaly }}"
+              "fieldId": "incident",
+              "fieldValue": "={{ $json.incident }}"
             },
             {
               "fieldId": "status",
@@ -319,8 +319,8 @@
               "fieldValue": "={{ $json.reconstruction_error }}"
             },
             {
-              "fieldId": "anomaly_count",
-              "fieldValue": "={{ $json.anomaly_count }}"
+              "fieldId": "incident_count",
+              "fieldValue": "={{ $json.incident_count }}"
             },
             {
               "fieldId": "anomalies",

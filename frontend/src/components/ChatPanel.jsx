@@ -9,14 +9,14 @@ const API_BASE = 'http://localhost:8000';
 const ResultCards = ({ data }) => (
     <div className="result-cards">
         {data.map((item, idx) => {
-            const isAnomaly = item.anomaly === 1;
+            const isincident = item.incident === 1;
             return (
-                <div key={idx} className={`result-card ${isAnomaly ? 'anomaly' : 'normal'}`}>
+                <div key={idx} className={`result-card ${isincident ? 'incident' : 'normal'}`}>
                     <div className="rc-head">
                         <span className="rc-name">{item.asset || 'Industrial Asset'}</span>
-                        <span className={`rc-pill ${isAnomaly ? 'pill-red' : 'pill-green'}`}>
-                            {isAnomaly ? <AlertTriangle size={10} /> : <CheckCircle2 size={10} />}
-                            {isAnomaly ? 'Anomaly Detected' : 'Nominal Status'}
+                        <span className={`rc-pill ${isincident ? 'pill-red' : 'pill-green'}`}>
+                            {isincident ? <AlertTriangle size={10} /> : <CheckCircle2 size={10} />}
+                            {isincident ? 'incident Detected' : 'Nominal Status'}
                         </span>
                     </div>
                     <div className="rc-metrics">

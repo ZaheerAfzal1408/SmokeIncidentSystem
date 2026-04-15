@@ -46,11 +46,11 @@ def process_smoke_sensors():
                         "name": f"{name} (No Hardware)",
                         "zone": zone,
                         "status": "No Data",
-                        "anomaly": 0,
+                        "incident": 0,
                         "latest_temp": 0,
                         "latest_humi": 0,
                         "bat_v": 0,
-                        "anomaly_score": 0,
+                        "incident_score": 0,
                         "threshold": 0.05,
                         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     })
@@ -88,7 +88,7 @@ def main():
     print("-" * 80)
     for r in smoke_results:
         # Provide fallback values safely
-        msename = r.get('anomaly_score', 0)
+        msename = r.get('incident_score', 0)
         str_mse = f"{float(msename):.4f}" if msename else "N/A"
         intensity = r.get('intensity', 0)
         print(f"{r.get('name', 'N/A'):<25} | {r.get('zone', 'N/A'):<15} | {r.get('status', 'N/A'):<10} | {intensity:<8} | {str_mse:<8}")

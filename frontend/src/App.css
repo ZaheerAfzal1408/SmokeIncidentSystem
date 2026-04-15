@@ -14,7 +14,7 @@
   --muted:          #64748b;
   --border:         rgba(255, 255, 255, 0.07);
   --border-strong:  rgba(255, 255, 255, 0.13);
-  --anomaly:        #f43f5e;
+  --incident:        #f43f5e;
   --normal:         #10b981;
   --warn:           #fbbf24;
   --font-h:         'Outfit', sans-serif;
@@ -264,7 +264,7 @@ h1, h2, h3 { font-family: var(--font-h); }
   flex-shrink: 0;
 }
 
-.alert-icon.anomaly { background: rgba(244,63,94,0.15); color: var(--anomaly); }
+.alert-icon.incident { background: rgba(244,63,94,0.15); color: var(--incident); }
 .alert-icon.normal  { background: rgba(16,185,129,0.15); color: var(--normal); }
 
 .alert-meta { flex: 1; display: flex; flex-direction: column; gap: 1px; }
@@ -461,10 +461,10 @@ h1, h2, h3 { font-family: var(--font-h); }
   padding: 10px 12px;
 }
 
-.result-card.anomaly {
+.result-card.incident {
   background: rgba(244, 63, 94, 0.06);
   border: 1px solid rgba(244, 63, 94, 0.2);
-  border-left: 3px solid var(--anomaly);
+  border-left: 3px solid var(--incident);
 }
 
 .result-card.normal {

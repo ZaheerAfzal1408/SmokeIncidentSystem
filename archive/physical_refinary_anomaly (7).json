@@ -1,5 +1,5 @@
 {
-  "name": "physical_refinary_anomaly",
+  "name": "physical_refinary_incident",
   "nodes": [
     {
       "parameters": {
@@ -72,9 +72,9 @@
     {
       "parameters": {
         "promptType": "define",
-        "text": "=Please analyze the following tank data and provide a summary:\nTank: {{ $json.tank_id }}\nStatus: {{ $json.level }} \nAnomaly: {{ $json.anomaly }}\nthreshold: {{ $json.threshold }}\nreconstruction_error: {{ $json.reconstruction_error }}\n(Intensity: {{ $json.intense }}/7)\nRecent Issues: {{ JSON.stringify($json.anomalies) }}\nlevel: {{ $json.level }}",
+        "text": "=Please analyze the following tank data and provide a summary:\nTank: {{ $json.tank_id }}\nStatus: {{ $json.level }} \nincident: {{ $json.incident }}\nthreshold: {{ $json.threshold }}\nreconstruction_error: {{ $json.reconstruction_error }}\n(Intensity: {{ $json.intense }}/7)\nRecent Issues: {{ JSON.stringify($json.anomalies) }}\nlevel: {{ $json.level }}",
         "options": {
-          "systemMessage": "System Prompt for n8n AI Model\nRole: Expert Oil Terminal Supervisor.\nTask: Analyze the input JSON {{ JSON.stringify($json) }} and generate a concise, to-the-point report.\n\nStrict Rules:\n\nUse ONLY provided data: tank_id, reconstruction_error, threshold, anomaly_count, anomalies.\n\nDo NOT invent or hallucinate data.\n\nIf level_feet is 0, ALWAYS flag it as \"Hardware Failure\" in the table/notes.\n\nLimit Data Table: If anomalies exist, show ONLY the first 2 or 3 readings.\n\nConciseness: Provide direct output without conversational filler.\n\nAnalysis Logic:\nCASE A: If Anomaly Count = 0\n\nTank: {{ $json.tank_id }}\n\nStatus: * If Level is \"Warning\": \"Near threshold. Reconstruction error {{ $json.reconstruction_error }} is close to threshold {{ $json.threshold }}. Preventive inspection recommended.\"\n\nOtherwise: \"Normal operation. Reconstruction error {{ $json.reconstruction_error }} is within safe threshold {{ $json.threshold }}.\"\n\n(No table required for Case A).\n\nCASE B: If Anomaly Count >= 1\n\nTank: {{ $json.tank_id }}\n\nSeverity: {{ $json.level }} | Count: {{ $json.anomaly_count }}\n\nAction: Immediate inspection required.\n\nRoot Cause Analysis (Select based on type):\n\nsensor_fault: \"Level reading dropped to 0. Sensor disconnected or power failure.\"\n\nimpossible_value: \"Level reading outside physical limits (0-30ft). Sensor malfunction or data corruption.\"\n\nsudden_spike: \"Abrupt level change detected. Possible pump surge, valve failure, or overflow.\"\n\nmodel_anomaly: \"Unusual level pattern detected by LSTM. Possible slow leak or gradual degradation.\"\n\ncritical_anomaly: \"Reconstruction error is extremely high ({{ ($json.reconstruction_error / $json.threshold).toFixed(1) }}x above threshold). Major operational deviation or serious leak.\"\n\nData Table (Show max 3 rows):\nInclude columns: Time | Level (ft) | MSE Error | Type | Root Cause\n\nMap sensor_fault -> Hardware/sensor failure\n\nMap impossible_value -> Sensor malfunction\n\nMap sudden_spike -> Sudden pressure/flow change\n\nMap model_anomaly -> Abnormal behavior pattern\n\nMap critical_anomaly -> Critical deviation"
+          "systemMessage": "System Prompt for n8n AI Model\nRole: Expert Oil Terminal Supervisor.\nTask: Analyze the input JSON {{ JSON.stringify($json) }} and generate a concise, to-the-point report.\n\nStrict Rules:\n\nUse ONLY provided data: tank_id, reconstruction_error, threshold, incident_count, anomalies.\n\nDo NOT invent or hallucinate data.\n\nIf level_feet is 0, ALWAYS flag it as \"Hardware Failure\" in the table/notes.\n\nLimit Data Table: If anomalies exist, show ONLY the first 2 or 3 readings.\n\nConciseness: Provide direct output without conversational filler.\n\nAnalysis Logic:\nCASE A: If incident Count = 0\n\nTank: {{ $json.tank_id }}\n\nStatus: * If Level is \"Warning\": \"Near threshold. Reconstruction error {{ $json.reconstruction_error }} is close to threshold {{ $json.threshold }}. Preventive inspection recommended.\"\n\nOtherwise: \"Normal operation. Reconstruction error {{ $json.reconstruction_error }} is within safe threshold {{ $json.threshold }}.\"\n\n(No table required for Case A).\n\nCASE B: If incident Count >= 1\n\nTank: {{ $json.tank_id }}\n\nSeverity: {{ $json.level }} | Count: {{ $json.incident_count }}\n\nAction: Immediate inspection required.\n\nRoot Cause Analysis (Select based on type):\n\nsensor_fault: \"Level reading dropped to 0. Sensor disconnected or power failure.\"\n\nimpossible_value: \"Level reading outside physical limits (0-30ft). Sensor malfunction or data corruption.\"\n\nsudden_spike: \"Abrupt level change detected. Possible pump surge, valve failure, or overflow.\"\n\nmodel_incident: \"Unusual level pattern detected by LSTM. Possible slow leak or gradual degradation.\"\n\ncritical_incident: \"Reconstruction error is extremely high ({{ ($json.reconstruction_error / $json.threshold).toFixed(1) }}x above threshold). Major operational deviation or serious leak.\"\n\nData Table (Show max 3 rows):\nInclude columns: Time | Level (ft) | MSE Error | Type | Root Cause\n\nMap sensor_fault -> Hardware/sensor failure\n\nMap impossible_value -> Sensor malfunction\n\nMap sudden_spike -> Sudden pressure/flow change\n\nMap model_incident -> Abnormal behavior pattern\n\nMap critical_incident -> Critical deviation"
         }
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
@@ -108,7 +108,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return items.map(item => {\n  let intense = 0;\n  const tank = item.json;\n  if (tank.anomaly === 1) intense += 2;\n  if (tank.lowest_score < -0.1) intense += 2;\n\n  // 3. Check for specific dangerous types in the anomalies list\n  const hasImpossibleValue = tank.anomalies.some(a => a.type === 'impossible_value');\n  const hasSensorFault = tank.anomalies.some(a => a.type === 'sensor_fault');\n  const hasSuddenSpike = tank.anomalies.some(a => a.type === 'sudden_spike');\n\n  if (hasImpossibleValue) intense += 2; // Very high priority\n  if (hasSuddenSpike) intense += 1;     // Moderate priority\n  if (hasSensorFault) intense += 1;     // Equipment maintenance needed\n\n  // 4. Night-time weighting (Optional: based on your Python 'is_night' feature)\n  // We can check the first anomaly's timestamp to see if it happened at night\n  if (tank.anomalies.length > 0) {\n      const lastAnomalyHour = new Date(tank.anomalies[0].timestamp).getHours();\n      if (lastAnomalyHour >= 22 || lastAnomalyHour <= 5) {\n          intense += 1; // Higher priority if no one is on-site\n      }\n  }\n\n  // Define levels based on intensity\n  let level = \"Normal\";\n  if (intense >= 4) level = \"Critical\";\n  else if (intense >= 2) level = \"Warning\";\n\n  return {\n    json: {\n      ...item.json,\n      intense,\n      level\n    }\n  };\n});"
+        "jsCode": "return items.map(item => {\n  let intense = 0;\n  const tank = item.json;\n  if (tank.incident === 1) intense += 2;\n  if (tank.lowest_score < -0.1) intense += 2;\n\n  // 3. Check for specific dangerous types in the anomalies list\n  const hasImpossibleValue = tank.anomalies.some(a => a.type === 'impossible_value');\n  const hasSensorFault = tank.anomalies.some(a => a.type === 'sensor_fault');\n  const hasSuddenSpike = tank.anomalies.some(a => a.type === 'sudden_spike');\n\n  if (hasImpossibleValue) intense += 2; // Very high priority\n  if (hasSuddenSpike) intense += 1;     // Moderate priority\n  if (hasSensorFault) intense += 1;     // Equipment maintenance needed\n\n  // 4. Night-time weighting (Optional: based on your Python 'is_night' feature)\n  // We can check the first incident's timestamp to see if it happened at night\n  if (tank.anomalies.length > 0) {\n      const lastincidentHour = new Date(tank.anomalies[0].timestamp).getHours();\n      if (lastincidentHour >= 22 || lastincidentHour <= 5) {\n          intense += 1; // Higher priority if no one is on-site\n      }\n  }\n\n  // Define levels based on intensity\n  let level = \"Normal\";\n  if (intense >= 4) level = \"Critical\";\n  else if (intense >= 2) level = \"Warning\";\n\n  return {\n    json: {\n      ...item.json,\n      intense,\n      level\n    }\n  };\n});"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -248,8 +248,8 @@
               "fieldValue": "={{ $json.tank_id }}"
             },
             {
-              "fieldId": "anomaly",
-              "fieldValue": "={{ $json.anomaly }}"
+              "fieldId": "incident",
+              "fieldValue": "={{ $json.incident }}"
             },
             {
               "fieldId": "status",
@@ -264,8 +264,8 @@
               "fieldValue": "={{ $json.reconstruction_error }}"
             },
             {
-              "fieldId": "anomaly_count",
-              "fieldValue": "={{ $json.anomaly_count }}"
+              "fieldId": "incident_count",
+              "fieldValue": "={{ $json.incident_count }}"
             },
             {
               "fieldId": "anomalies",

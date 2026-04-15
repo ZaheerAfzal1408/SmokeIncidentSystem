@@ -235,11 +235,11 @@ async def chat_handler(request: ChatRequest):
         
         # Synthesize final response using Groq
         if tool_outputs:
-            is_anomaly = any(
-                isinstance(o, dict) and o.get("status") == "Anomaly" 
+            is_incident = any(
+                isinstance(o, dict) and o.get("status") == "incident" 
                 for o in tool_outputs
             )
-            show_tech = is_anomaly or any(x in request.message.lower() for x in ["anomaly reading", "mse", "threshold", "technical"])
+            show_tech = is_incident or any(x in request.message.lower() for x in ["incident reading", "mse", "threshold", "technical"])
             
             root_cause = result.get("root_cause_analysis", "")
             recommendations = result.get("recommendations", "")
